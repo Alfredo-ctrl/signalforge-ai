@@ -1,38 +1,15 @@
-<!-- portfolio:start -->
 <p align="center">
-  <img src="assets/readme-hero.svg" alt="SignalForge AI banner" width="100%" />
+  <img src="assets/readme-hero.svg" alt="SignalForge Telemetry Lab Architectural Banner" width="100%" />
 </p>
 
-<h1 align="center">SignalForge AI</h1>
-
-<p align="center"><strong>Offline telemetry intelligence for anomaly detection and incident review.</strong></p>
-
 <p align="center">
-<img alt="focus: anomaly detection" src="https://img.shields.io/badge/focus-anomaly%20detection-f5d547?style=for-the-badge&labelColor=36f1cd" />
-  <img alt="mode: offline" src="https://img.shields.io/badge/mode-offline-f5d547?style=for-the-badge&labelColor=36f1cd" />
-  <img alt="surface: dashboard" src="https://img.shields.io/badge/surface-dashboard-f5d547?style=for-the-badge&labelColor=36f1cd" />
+  <img src="https://img.shields.io/badge/DOMAIN-TELEMETRY%20OBSERVABILITY-0F172A?style=flat-square&labelColor=05080F&color=0284C7" alt="DOMAIN: TELEMETRY OBSERVABILITY" />
+  <img src="https://img.shields.io/badge/DETECTION-STATISTICAL%20ANOMALY-0F172A?style=flat-square&labelColor=05080F&color=1E293B" alt="DETECTION: STATISTICAL ANOMALY" />
+  <img src="https://img.shields.io/badge/EXECUTION-LOCAL%20ZERO-LATENCY-0F172A?style=flat-square&labelColor=05080F&color=1E293B" alt="EXECUTION: LOCAL ZERO-LATENCY" />
+  <img src="https://img.shields.io/badge/INTERFACE-DIAGNOSTIC%20HUD-0F172A?style=flat-square&labelColor=05080F&color=1E293B" alt="INTERFACE: DIAGNOSTIC HUD" />
 </p>
-
-## Signal Room
-
-A monitoring interface with the feel of a local incident desk: readings, spikes, and review signals.
-
-## Useful For
-
-Explaining telemetry problems, reviewing anomalies, and showing how AI-style logic can support operational decisions.
-
-## Run Locally
-
-`npm install` then `npm run dev`, or open the static page when no build step is needed.
-
-## Portfolio Note
-
-This repository has its own visual identity inside the portfolio. The goal is that every project feels like a different product, not another copy of the same template.
-<!-- portfolio:end -->
 
 ---
-
-## Existing Project Notes
 
 # SignalForge
 
