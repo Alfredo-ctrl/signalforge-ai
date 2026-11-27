@@ -1,3 +1,16 @@
+const {
+  clamp,
+  round,
+  mean,
+  deviation,
+  timestampAt,
+  parseCsv,
+  exponentialBaseline,
+  seasonalComponents,
+  buildForecast,
+  groupIncidents
+} = window.SignalStats;
+
 const scenarios = {
   api: {
     title: "API latency platform",
@@ -6,11 +19,7 @@ const scenarios = {
     base: 180,
     amplitude: 42,
     trend: 0.026,
-    anomalyBias: 1,
-    causes: {
-      up: ["Deployment regression", "Cache saturation", "Database connection pressure"],
-      down: ["Autoscaling recovery", "Cache warmup", "Traffic dip"]
-    }
+    anomalyBias: 1
   },
   checkout: {
     title: "Checkout revenue stream",
@@ -19,11 +28,7 @@ const scenarios = {
     base: 4300,
     amplitude: 620,
     trend: 2.8,
-    anomalyBias: -1,
-    causes: {
-      up: ["Campaign overperformance", "Marketplace demand shock", "Premium basket mix"],
-      down: ["Payment processor degradation", "Inventory constraint", "Fraud rule false positives"]
-    }
+    anomalyBias: -1
   },
   gpu: {
     title: "GPU cluster thermals",
@@ -32,11 +37,7 @@ const scenarios = {
     base: 64,
     amplitude: 7,
     trend: 0.008,
-    anomalyBias: 1,
-    causes: {
-      up: ["Thermal throttling risk", "Batch job saturation", "Cooling loop imbalance"],
-      down: ["Workload drain", "Power cap enforcement", "Maintenance window"]
-    }
+    anomalyBias: 1
   },
   grid: {
     title: "Smart grid demand",
@@ -45,11 +46,7 @@ const scenarios = {
     base: 980,
     amplitude: 190,
     trend: 0.24,
-    anomalyBias: 1,
-    causes: {
-      up: ["Demand surge", "Weather-driven load", "Regional failover"],
-      down: ["Demand response event", "Metering dropout", "Distributed generation offset"]
-    }
+    anomalyBias: 1
   },
   custom: {
     title: "Custom CSV signal",
@@ -58,11 +55,7 @@ const scenarios = {
     base: 100,
     amplitude: 20,
     trend: 0,
-    anomalyBias: 1,
-    causes: {
-      up: ["Unexpected positive deviation", "External load change", "Measurement jump"],
-      down: ["Unexpected negative deviation", "Data loss window", "Suppressed activity"]
-    }
+    anomalyBias: 1
   }
 };
 
@@ -118,105 +111,10 @@ const state = {
 };
 
 const ctx = el.canvas.getContext("2d");
-let uiLang = "en";
-
-const uiCopy = {
-  en: {
-    brand: "SignalForge",
-    tagline: "Local telemetry review",
-    save: "Save",
-    load: "Load",
-    exportReport: "Export report",
-    eyebrow: "Signal review",
-    headline: "Find the weird parts of a metric before they become a mess.",
-    lede: "Generate or import telemetry, build a baseline, flag anomalies, group incidents, and export the review. Everything runs in the browser.",
-    healthScore: "Health score",
-    signalSetup: "Signal setup",
-    scenario: "Scenario",
-    useCsv: "Use CSV signal",
-    startStream: "Start stream",
-    stopStream: "Stop stream",
-    exportCsv: "Export CSV",
-    incidentQueue: "Incident queue",
-    investigationBrief: "Investigation brief",
-    modelSummary: "Model summary",
-    briefEmpty: "Generate or import a signal, then run analysis to create an incident brief.",
-    generate: "Generate",
-    analyze: "Analyze"
-  },
-  es: {
-    brand: "SignalForge",
-    tagline: "Revision local de telemetria",
-    save: "Guardar",
-    load: "Cargar",
-    exportReport: "Exportar reporte",
-    eyebrow: "Revision de senales",
-    headline: "Detecta lo raro en una metrica antes de que se vuelva problema.",
-    lede: "Genera o importa telemetria, crea una linea base, marca anomalias, agrupa incidentes y exporta el analisis. Todo corre en el navegador.",
-    healthScore: "Salud",
-    signalSetup: "Configurar senal",
-    scenario: "Escenario",
-    useCsv: "Usar senal CSV",
-    startStream: "Iniciar stream",
-    stopStream: "Detener stream",
-    exportCsv: "Exportar CSV",
-    incidentQueue: "Cola de incidentes",
-    investigationBrief: "Brief de investigacion",
-    modelSummary: "Resumen del modelo",
-    briefEmpty: "Genera o importa una senal y analiza para crear un brief de incidentes.",
-    generate: "Generar",
-    analyze: "Analizar"
-  }
-};
-
-function applyUiLanguage(nextLang) {
-  uiLang = nextLang;
-  document.documentElement.lang = uiLang;
-  const toggle = document.querySelector(".language-switch");
-  if (toggle) toggle.setAttribute("aria-pressed", String(uiLang === "es"));
-  document.querySelectorAll("[data-i18n]").forEach(node => {
-    const value = uiCopy[uiLang][node.dataset.i18n];
-    if (value) node.textContent = value;
-  });
-  el.generate.textContent = uiCopy[uiLang].generate;
-  el.analyze.textContent = uiCopy[uiLang].analyze;
-  if (!state.streamTimer) el.stream.textContent = uiCopy[uiLang].startStream;
-}
-
-function clamp(value, min, max) {
-  return Math.min(max, Math.max(min, value));
-}
-
-function round(value, digits = 1) {
-  const factor = 10 ** digits;
-  return Math.round(value * factor) / factor;
-}
 
 function formatNumber(value, digits = 0) {
   if (!Number.isFinite(value)) return "--";
   return new Intl.NumberFormat("en-US", { maximumFractionDigits: digits }).format(value);
-}
-
-function median(values) {
-  if (!values.length) return 0;
-  const sorted = [...values].sort((a, b) => a - b);
-  const mid = Math.floor(sorted.length / 2);
-  return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
-}
-
-function mean(values) {
-  if (!values.length) return 0;
-  return values.reduce((sum, value) => sum + value, 0) / values.length;
-}
-
-function deviation(values) {
-  const center = median(values);
-  const absolute = values.map(value => Math.abs(value - center));
-  const spread = median(absolute) * 1.4826;
-  if (spread > 0.000001) return spread;
-  const avg = mean(values);
-  const variance = mean(values.map(value => (value - avg) ** 2));
-  return Math.sqrt(variance) || 1;
 }
 
 function createRandom(seed) {
@@ -255,12 +153,6 @@ function syncOutputs() {
 
 function scenarioConfig() {
   return scenarios[el.scenario.value] || scenarios.api;
-}
-
-function timestampAt(index) {
-  const start = new Date("2026-05-20T00:00:00");
-  start.setMinutes(start.getMinutes() + index * 5);
-  return start.toISOString().slice(0, 16).replace("T", " ");
 }
 
 function generateSeries() {
@@ -306,30 +198,6 @@ function generateSeries() {
   showToast("Generated a fresh telemetry scenario.");
 }
 
-function parseCsv(text) {
-  const rows = text.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
-  const data = [];
-
-  rows.forEach((row, rowIndex) => {
-    const parts = row.split(/,|;|\t/).map(part => part.trim()).filter(part => part.length);
-    if (!parts.length) return;
-    const numericIndex = [...parts].reverse().findIndex(part => Number.isFinite(Number(part)));
-    if (numericIndex === -1) return;
-    const actualIndex = parts.length - 1 - numericIndex;
-    const value = Number(parts[actualIndex]);
-    if (!Number.isFinite(value)) return;
-    const timestamp = actualIndex > 0 ? parts.slice(0, actualIndex).join(" ") : timestampAt(data.length);
-    if (rowIndex === 0 && /time|date|value|metric/i.test(row) && data.length === 0) return;
-    data.push({
-      index: data.length,
-      timestamp,
-      value
-    });
-  });
-
-  return data;
-}
-
 function importCsv() {
   stopStream();
   const parsed = parseCsv(el.csvInput.value);
@@ -343,38 +211,6 @@ function importCsv() {
   showToast(`Imported ${parsed.length} data points.`);
 }
 
-function exponentialBaseline(values, smooth) {
-  const alpha = clamp((100 - smooth) / 105, 0.04, 0.82);
-  const baseline = [];
-  values.forEach((value, index) => {
-    baseline[index] = index === 0 ? value : alpha * value + (1 - alpha) * baseline[index - 1];
-  });
-  return baseline;
-}
-
-function seasonalComponents(values, trend, period) {
-  const buckets = Array.from({ length: period }, () => []);
-  values.forEach((value, index) => {
-    buckets[index % period].push(value - trend[index]);
-  });
-  return buckets.map(bucket => median(bucket));
-}
-
-function buildForecast(values, trend, seasonal, period, horizon) {
-  const last = values.length - 1;
-  const lookback = Math.min(period, last);
-  const slope = lookback > 0 ? (trend[last] - trend[last - lookback]) / lookback : 0;
-  return Array.from({ length: horizon }, (_, step) => {
-    const index = values.length + step;
-    const value = trend[last] + slope * (step + 1) + seasonal[index % period];
-    return {
-      index,
-      timestamp: timestampAt(index),
-      value: Math.max(0, round(value, 3))
-    };
-  });
-}
-
 function analyzeSeries() {
   if (!state.series.length) generateSeries();
   stopStream();
@@ -383,9 +219,11 @@ function analyzeSeries() {
   const period = clamp(Math.min(opts.seasonality, Math.floor(values.length / 2)), 4, 96);
   const trend = exponentialBaseline(values, opts.smooth);
   const seasonal = seasonalComponents(values, trend, period);
+  // Slight seasonal damping (0.86) keeps noisy cycles from over-pulling short-window baselines.
   const baseline = values.map((_, index) => trend[index] + seasonal[index % period] * 0.86);
   const residuals = values.map((value, index) => value - baseline[index]);
   const spread = deviation(residuals);
+  // Maps sensitivity 1..100 linearly onto ~5.32 down to 1.95 MAD sigmas (default 72 -> ~2.90).
   const threshold = 5.35 - opts.sensitivity * 0.034;
   const scores = residuals.map(value => Math.abs(value) / spread);
   const anomalies = scores.map((score, index) => ({
@@ -398,7 +236,7 @@ function analyzeSeries() {
     isAnomaly: score >= threshold
   })).filter(item => item.isAnomaly);
   const confidence = threshold * spread;
-  const incidents = groupIncidents(anomalies, threshold);
+  const incidents = groupIncidents(anomalies, threshold, { values, baseline, residuals });
   const horizon = Math.min(48, Math.max(16, period));
   const forecast = buildForecast(values, trend, seasonal, period, horizon);
   const forecastMean = mean(forecast.map(point => point.value));
@@ -406,6 +244,7 @@ function analyzeSeries() {
   const drift = recentMean ? ((forecastMean - recentMean) / Math.abs(recentMean)) * 100 : 0;
   const excess = anomalies.length ? mean(anomalies.map(item => Math.max(0, item.score - threshold))) : 0;
   const anomalyRate = anomalies.length / values.length;
+  // Heuristic 0-100 health score: ~19% anomalous points or heavy threshold overshoots pull it toward 0.
   const health = clamp(100 - anomalyRate * 520 - excess * 8, 0, 100);
 
   state.analysis = {
@@ -429,44 +268,6 @@ function analyzeSeries() {
   renderAll();
 }
 
-function groupIncidents(anomalies, threshold) {
-  const config = scenarioConfig();
-  const groups = [];
-  let current = null;
-
-  anomalies.forEach(item => {
-    if (!current || item.index - current.end > 3) {
-      current = { start: item.index, end: item.index, items: [item] };
-      groups.push(current);
-      return;
-    }
-    current.end = item.index;
-    current.items.push(item);
-  });
-
-  return groups.map((group, order) => {
-    const peak = group.items.reduce((best, item) => item.score > best.score ? item : best, group.items[0]);
-    const directionScore = mean(group.items.map(item => item.residual));
-    const direction = directionScore >= 0 ? "up" : "down";
-    const peakScore = peak.score;
-    const severity = peakScore >= threshold * 1.78 ? "high" : peakScore >= threshold * 1.26 ? "medium" : "low";
-    const impact = group.items.reduce((sum, item) => sum + Math.abs(item.residual), 0);
-    const causes = config.causes[direction] || scenarios.custom.causes[direction];
-    const cause = causes[(order + group.items.length) % causes.length];
-    return {
-      id: `INC-${String(order + 1).padStart(3, "0")}`,
-      start: group.start,
-      end: group.end,
-      duration: group.end - group.start + 1,
-      peak,
-      severity,
-      direction,
-      impact,
-      cause
-    };
-  }).sort((a, b) => b.peak.score - a.peak.score);
-}
-
 function renderAll() {
   syncOutputs();
   renderLabels();
@@ -487,7 +288,6 @@ function renderMetrics() {
   const analysis = state.analysis;
   if (!analysis) return;
   const anomalyRate = analysis.values.length ? (analysis.anomalies.length / analysis.values.length) * 100 : 0;
-  const peak = analysis.anomalies.reduce((best, item) => item.score > best.score ? item : best, { score: 0 });
   const peakIncident = analysis.incidents[0];
   const config = scenarioConfig();
 
@@ -500,7 +300,17 @@ function renderMetrics() {
   el.forecastDrift.textContent = `${round(analysis.drift, 1)}%`;
   el.forecastLabel.textContent = analysis.drift >= 0 ? "Projected upward pressure" : "Projected downward pressure";
   el.bandWidth.textContent = `${formatNumber(analysis.confidence, config.base > 500 ? 0 : 1)} ${config.unit}`;
-  el.bandLabel.textContent = `Threshold ${round(analysis.threshold, 2)} robust sigmas`;
+  el.bandLabel.textContent = `Threshold ${round(analysis.threshold, 2)} MAD sigmas`;
+}
+
+function formatSlope(slope) {
+  if (slope === null || !Number.isFinite(slope)) return "n/a";
+  return `${slope >= 0 ? "+" : ""}${formatNumber(slope, 2)}/pt`;
+}
+
+function formatRecovery(incident) {
+  if (incident.recoveryPct === null) return incident.recoveryStatus;
+  return `${formatNumber(incident.recoveryPct, 0)}% (${incident.recoveryStatus})`;
 }
 
 function renderIncidents() {
@@ -520,10 +330,10 @@ function renderIncidents() {
     const card = document.createElement("article");
     card.className = "incident-card";
     card.innerHTML = `
-      <strong>${incident.id} from ${incident.start} to ${incident.end}</strong>
+      <strong>${incident.id} from ${incident.start} to ${incident.end} (${incident.direction})</strong>
       <span class="severity ${incident.severity}">${incident.severity}</span>
-      <span>Peak score ${round(incident.peak.score, 2)} with ${incident.duration} affected points</span>
-      <p>${incident.cause}. Estimated impact ${formatNumber(incident.impact, 1)} across the incident window.</p>
+      <span>MAD score ${round(incident.peakMadScore, 2)} · duration ${incident.duration} pts (${incident.affectedPoints} flagged)</span>
+      <p>Prior slope ${formatSlope(incident.priorSlope)} · recovery ${formatRecovery(incident)} · cumulative residual ${formatNumber(incident.impact, 1)}</p>
     `;
     el.incidentList.appendChild(card);
   });
@@ -535,29 +345,33 @@ function renderBrief() {
   const config = scenarioConfig();
   const incidents = analysis.incidents;
   const best = incidents[0];
-  const topCause = best ? best.cause : "No dominant failure signature detected";
   const recommendation = best ? recommendationFor(best, analysis) : "Keep monitoring the signal and lower sensitivity only if the confidence band is too narrow for operational noise.";
   const currentValue = analysis.values[analysis.values.length - 1];
   const baselineValue = analysis.baseline[analysis.baseline.length - 1];
+  const leadSummary = best
+    ? `${best.id} peaked at ${formatNumber(best.peakMadScore, 2)} MAD sigmas (${best.direction}, duration ${best.duration} pts, prior slope ${formatSlope(best.priorSlope)}, recovery ${formatRecovery(best)}).`
+    : "No anomalies crossed the MAD threshold.";
 
   el.briefMode.textContent = best ? `${best.id} summary` : "Model summary";
   el.briefBody.innerHTML = `
-    <p>${topCause}. The latest value is ${formatNumber(currentValue, 2)} ${config.unit}, compared with an adaptive baseline of ${formatNumber(baselineValue, 2)} ${config.unit}.</p>
+    <p>${leadSummary} The latest value is ${formatNumber(currentValue, 2)} ${config.unit}, compared with an adaptive baseline of ${formatNumber(baselineValue, 2)} ${config.unit}.</p>
     <div class="brief-kpis">
-      <div><span>Robust spread</span><strong>${formatNumber(analysis.spread, 2)}</strong></div>
-      <div><span>Season length</span><strong>${analysis.period} points</strong></div>
+      <div><span>MAD spread</span><strong>${formatNumber(analysis.spread, 2)}</strong></div>
+      <div><span>Peak MAD score</span><strong>${best ? formatNumber(best.peakMadScore, 2) : "0"}</strong></div>
+      <div><span>Prior slope</span><strong>${best ? formatSlope(best.priorSlope) : "n/a"}</strong></div>
+      <div><span>Duration</span><strong>${best ? `${best.duration} pts` : "0 pts"}</strong></div>
+      <div><span>Recovery</span><strong>${best ? formatRecovery(best) : "clear"}</strong></div>
       <div><span>Forecast horizon</span><strong>${analysis.forecast.length} points</strong></div>
-      <div><span>Incident pressure</span><strong>${incidents.length ? best.severity : "clear"}</strong></div>
     </div>
     <p>${recommendation}</p>
   `;
 }
 
 function recommendationFor(incident, analysis) {
-  if (incident.severity === "high" && analysis.drift > 6) return "Prioritize capacity, release, and dependency checks because the forecast keeps moving away from the recent baseline.";
-  if (incident.severity === "high") return "Treat this as a live incident and compare the affected window with deploy, traffic, and infrastructure timelines.";
-  if (incident.severity === "medium") return "Open a focused investigation and watch the next forecast horizon before changing sensitivity.";
-  return "Tag the deviation for review and keep the current threshold unless the same pattern repeats.";
+  if (incident.severity === "high" && analysis.drift > 6) return "High MAD deviation with positive forecast drift; inspect capacity and recent changes across the flagged window.";
+  if (incident.severity === "high") return "High MAD deviation across the incident window; compare timestamps against deploy, traffic, and system logs.";
+  if (incident.severity === "medium") return "Moderate deviation; watch the next forecast horizon and recovery trend before adjusting sensitivity.";
+  return "Minor deviation; keep the current threshold unless the same pattern repeats.";
 }
 
 function renderChart() {
@@ -729,12 +543,17 @@ function showTooltip(event) {
   const top = clamp(point.y - 34, 12, rect.height - 112);
   el.tooltip.style.left = `${left}px`;
   el.tooltip.style.top = `${top}px`;
-  el.tooltip.innerHTML = `
-    <strong>${point.point.timestamp}</strong>
-    <span>Value ${formatNumber(point.point.value, 2)} ${config.unit}</span>
-    <span>Baseline ${formatNumber(point.baseline, 2)} ${config.unit}</span>
-    <span>Score ${formatNumber(point.score, 2)}</span>
-  `;
+
+  const title = document.createElement("strong");
+  title.textContent = point.point.timestamp;
+  const valueRow = document.createElement("span");
+  valueRow.textContent = `Value ${formatNumber(point.point.value, 2)} ${config.unit}`;
+  const baselineRow = document.createElement("span");
+  baselineRow.textContent = `Baseline ${formatNumber(point.baseline, 2)} ${config.unit}`;
+  const scoreRow = document.createElement("span");
+  scoreRow.textContent = `MAD score ${formatNumber(point.score, 2)}`;
+
+  el.tooltip.replaceChildren(title, valueRow, baselineRow, scoreRow);
   el.tooltip.hidden = false;
 }
 
@@ -745,7 +564,7 @@ function hideTooltip() {
 function startStream() {
   if (!state.analysis) analyzeSeries();
   state.streamIndex = Math.min(16, state.series.length);
-  el.stream.textContent = uiCopy[uiLang].stopStream;
+  el.stream.textContent = "Stop stream";
   renderChart();
   state.streamTimer = window.setInterval(() => {
     state.streamIndex = Math.min(state.series.length, state.streamIndex + 2);
@@ -760,7 +579,7 @@ function stopStream(render = true) {
     state.streamTimer = null;
   }
   state.streamIndex = null;
-  el.stream.textContent = uiCopy[uiLang].startStream;
+  el.stream.textContent = "Start stream";
   if (render && state.analysis) renderChart();
 }
 
@@ -880,9 +699,6 @@ function bindEvents() {
 }
 
 bindEvents();
-document.querySelector(".language-switch")?.addEventListener("click", () => {
-  applyUiLanguage(uiLang === "en" ? "es" : "en");
-});
 
 const revealObserver = new IntersectionObserver(entries => {
   entries.forEach(entry => {
@@ -891,6 +707,5 @@ const revealObserver = new IntersectionObserver(entries => {
 }, { threshold: 0.15 });
 
 document.querySelectorAll("[data-reveal]").forEach(node => revealObserver.observe(node));
-applyUiLanguage(uiLang);
 syncOutputs();
 generateSeries();
