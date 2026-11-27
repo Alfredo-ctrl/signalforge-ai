@@ -1,46 +1,34 @@
-<p align="center">
-</p>
-
-<p align="center">
-  <img src="https://img.shields.io/badge/DOMAIN-TELEMETRY%20OBSERVABILITY-0F172A?style=flat-square&labelColor=05080F&color=0284C7" alt="DOMAIN: TELEMETRY OBSERVABILITY" />
-  <img src="https://img.shields.io/badge/DETECTION-STATISTICAL%20ANOMALY-0F172A?style=flat-square&labelColor=05080F&color=1E293B" alt="DETECTION: STATISTICAL ANOMALY" />
-  <img src="https://img.shields.io/badge/EXECUTION-LOCAL%20ZERO-LATENCY-0F172A?style=flat-square&labelColor=05080F&color=1E293B" alt="EXECUTION: LOCAL ZERO-LATENCY" />
-  <img src="https://img.shields.io/badge/INTERFACE-DIAGNOSTIC%20HUD-0F172A?style=flat-square&labelColor=05080F&color=1E293B" alt="INTERFACE: DIAGNOSTIC HUD" />
-</p>
-
----
-
 # SignalForge
 
-SignalForge is an offline anomaly detection lab for technical telemetry. It generates realistic time-series data, analyzes it with robust statistical models, groups anomalies into incidents, explains likely root causes, and exports investigation reports without requiring a backend or cloud service.
+SignalForge is an offline anomaly detection tool for time-series telemetry. It generates synthetic signals or imports CSV files, fits a trend-plus-seasonal baseline, flags residuals using MAD (median absolute deviation), groups nearby anomalies into incidents with deviation, prior slope, duration, and recovery metrics, and exports JSON and CSV reports in the browser.
 
 ![SignalForge dashboard](assets/signalforge-dashboard.png)
 
-## Why It Matters
-
-Modern systems produce constant streams of metrics: latency, revenue, GPU utilization, power demand, error rates, throughput, and many more. SignalForge gives teams a focused interface to understand whether a signal is healthy, what changed, and which moments deserve investigation.
-
 ## Features
 
-- Synthetic telemetry generator with multiple operational scenarios.
-- CSV import for custom time-series data.
-- Robust anomaly detection using median absolute deviation and adaptive baselines.
-- Seasonal baseline blending, smoothing, confidence bands, and forecast projection.
-- Incident grouping with severity, duration, impact score, and probable cause.
-- Interactive canvas chart with anomaly markers and hover inspection.
-- Streaming simulator to replay a signal as if it were arriving live.
-- Report export as JSON and CSV.
-- Saved workspaces in local storage.
+- Synthetic telemetry generator with four operational presets (API latency, checkout revenue, GPU thermals, grid demand).
+- CSV import for one- or two-column time-series data.
+- Anomaly detection using exponential smoothing, seasonal medians, and MAD residual scoring.
+- Incident grouping with severity, peak/mean MAD deviation, prior slope, duration, recovery rate, and cumulative residual impact.
+- Interactive canvas chart with confidence band, forecast horizon, anomaly markers, and hover tooltip.
+- Streaming replay simulator for stepping through a signal live.
+- Local report export (JSON and CSV) and `localStorage` workspace persistence.
 - No build step, no external dependencies, no backend required.
 
 ## Project Structure
 
 ```text
 signalforge-ai/
-  index.html
+  assets/
+    signalforge-dashboard.png
   src/
     app.js
+    stats.js
     styles.css
+  tests/
+    test-stats.js
+  index.html
+  LICENSE
   package.json
   README.md
 ```
@@ -59,6 +47,13 @@ http://localhost:5173
 
 You can also open `index.html` directly in a browser.
 
+## Tests
+
+```bash
+npm run check
+npm test
+```
+
 ## CSV Format
 
 Paste or upload a CSV with either one numeric column or two columns:
@@ -70,23 +65,21 @@ timestamp,value
 2026-05-20 09:10,175
 ```
 
-If timestamps are omitted, SignalForge creates a sequential time axis.
+If timestamps are omitted, SignalForge creates a sequential time axis. Rows without any valid number (such as headers) are skipped; rows starting with labels like `metric` or `date` that still carry a numeric value are kept.
 
 ## Analysis Model
 
-SignalForge uses a local statistical pipeline:
+SignalForge runs a univariate statistical pipeline locally in the browser:
 
-1. Normalize and clean the signal.
+1. Parse and validate numeric signal points.
 2. Estimate trend with exponential smoothing.
-3. Build a seasonal baseline from repeated windows.
-4. Blend smoothed and seasonal baselines.
-5. Score residuals with median absolute deviation.
-6. Mark anomalies from adaptive sensitivity thresholds.
-7. Merge nearby anomalies into incidents.
-8. Forecast the next horizon from recent trend and seasonality.
-
-The result is fast, transparent, and fully inspectable in the browser.
+3. Extract seasonal components per phase using medians across repeated windows.
+4. Blend trend and damped seasonal baseline (`0.86`).
+5. Score residuals with scaled MAD (`1.4826 * median(|r - median(r)|)`, with standard-deviation fallback when MAD collapses to zero).
+6. Flag anomalies exceeding the sensitivity threshold (`5.35 - sensitivity * 0.034`).
+7. Merge nearby anomalies (index gap `<= 3`) into incidents and compute prior slope, duration, and post-incident recovery.
+8. Project the next horizon from recent trend slope and seasonality.
 
 ## Author
 
-Alfredo Oliva
+Alfredo Ramos Olivan

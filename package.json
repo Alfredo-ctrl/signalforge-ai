@@ -4,16 +4,16 @@
   "description": "Offline anomaly detection and incident intelligence lab for time-series telemetry.",
   "private": false,
   "scripts": {
-    "start": "python -m http.server 5173",
-    "check": "node --check src/app.js"
+    "start": "python3 -m http.server 5173",
+    "check": "node --check src/app.js && node --check src/stats.js",
+    "test": "node --test"
   },
   "keywords": [
     "anomaly-detection",
     "time-series",
     "observability",
-    "dashboard",
-    "machine-learning"
+    "dashboard"
   ],
-  "author": "Alfredo Oliva",
+  "author": "Alfredo Ramos Olivan",
   "license": "MIT"
 }
